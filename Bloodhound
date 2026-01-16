@@ -1,0 +1,113 @@
+-- SERVICES
+local Players = game:GetService("Players")
+
+local player = Players.LocalPlayer
+
+-- This function contains your OLD working platform script
+local function runPlatformScript()
+    -- ======= OLD SCRIPT START =======
+    local RunService = game:GetService("RunService")
+
+    -- CHARACTER
+    local character = player.Character or player.CharacterAdded:Wait()
+    local root = character:WaitForChild("HumanoidRootPart")
+    local humanoid = character:WaitForChild("Humanoid")
+    local playerGui = player:WaitForChild("PlayerGui")
+
+    -- SETTINGS
+    local PULL_RADIUS = 120
+    local PLATFORM_WIDTH = 8
+    local PLATFORM_DEPTH = 8
+    local PLATFORM_HEIGHT_OFFSET = 1.5
+    local JUMP_VELOCITY_THRESHOLD = 2
+    local LERP_SPEED = 0.3
+
+    -- STATE
+    local enabled = false
+    local platformParts = {}
+
+    -- GUI
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "DynamicPartsPlatform"
+    gui.IgnoreGuiInset = true
+    gui.ResetOnSpawn = false
+    gui.Parent = playerGui
+
+    local button = Instance.new("TextButton")
+    button.Size = UDim2.fromScale(0.25, 0.08)
+    button.Position = UDim2.fromScale(0.375, 0.85)
+    button.BackgroundColor3 = Color3.fromRGB(0,0,0)
+    button.TextColor3 = Color3.new(1,1,1)
+    button.Font = Enum.Font.GothamBold
+    button.TextScaled = true
+    button.Text = "PLATFORM: OFF"
+    button.Parent = gui
+    Instance.new("UICorner", button)
+
+    button.MouseButton1Click:Connect(function()
+        enabled = not enabled
+        button.BackgroundColor3 = enabled and Color3.fromRGB(255,0,0) or Color3.fromRGB(0,0,0)
+        button.Text = enabled and "PLATFORM: ON" or "PLATFORM: OFF"
+    end)
+
+    local function isPlayerCharacter(model)
+        return model:FindFirstChildOfClass("Humanoid") ~= nil
+    end
+
+    local function nearAnyPlayer(part)
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+                if (plr.Character.HumanoidRootPart.Position - part.Position).Magnitude < 15 then
+                    return true
+                end
+            end
+        end
+        return false
+    end
+
+    -- MAIN LOGIC
+    RunService.Heartbeat:Connect(function()
+        if not enabled then return end
+
+        local isJumping = root.Velocity.Y > JUMP_VELOCITY_THRESHOLD
+
+        -- Pull parts
+        for _, obj in ipairs(workspace:GetDescendants()) do
+            if obj:IsA("BasePart")
+                and not obj.Anchored
+                and obj.Parent:IsA("Model")
+                and not isPlayerCharacter(obj.Parent)
+                and obj ~= root
+                and not table.find(platformParts, obj)
+            then
+                local dist = (root.Position - obj.Position).Magnitude
+                if dist <= PULL_RADIUS and not nearAnyPlayer(obj) then
+                    table.insert(platformParts, obj)
+                    obj.CanCollide = true
+                    obj.Massless = true
+                    obj.AssemblyLinearVelocity = Vector3.zero
+                    obj.AssemblyAngularVelocity = Vector3.zero
+                end
+            end
+        end
+
+        -- Move platform parts
+        for _, obj in ipairs(platformParts) do
+            local offsetX = (math.random() - 0.5) * PLATFORM_WIDTH
+            local offsetZ = (math.random() - 0.5) * PLATFORM_DEPTH
+            local height = isJumping and PLATFORM_HEIGHT_OFFSET or 0
+            local targetPos = root.Position + Vector3.new(offsetX, -PLATFORM_HEIGHT_OFFSET + height, offsetZ)
+            obj.CFrame = obj.CFrame:Lerp(CFrame.new(targetPos), LERP_SPEED)
+        end
+    end)
+    -- ======= OLD SCRIPT END =======
+end
+
+-- Run immediately
+runPlatformScript()
+
+-- Re-run script whenever character respawns
+player.CharacterAdded:Connect(function()
+    wait(1) -- short delay to allow character to fully load
+    runPlatformScript()
+end)
